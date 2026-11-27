@@ -4,7 +4,7 @@
 # top-level side effects.
 #
 # A ticket run implements /to-tickets slices in parallel: the lead claims every runnable slice (up
-# to the cap), spawns one sonnet teammate per slice in its own worktree, and integrates each finished
+# to the cap), spawns one opus teammate per slice in its own worktree, and integrates each finished
 # slice into the branch the run started on, so a slice that depends on it starts from code that
 # has it. The tracker work reuses run-afk's tools (TEAM_TICKETS_LIB, default
 # ~/.claude/skills/run-afk/ralph/lib), so tickets read the same to /team and to /run-afk:

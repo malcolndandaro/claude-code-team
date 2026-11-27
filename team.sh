@@ -113,7 +113,7 @@
 # Only a fresh spawn does: `spawn --resume` replays the system prompt recorded at the session's first
 # request and silently ignores a new one, so anything a resumed teammate must be told goes in <prompt-file>.
 # Every teammate runs with CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=4, and with
-# CLAUDE_CODE_SUBAGENT_MODEL=<newest sonnet> when `pick-model sonnet` finds one exactly (omitted on fallback).
+# CLAUDE_CODE_SUBAGENT_MODEL=<newest opus> when `pick-model opus` finds one exactly (omitted on fallback).
 # Layout: default splits the lead's tab -- teammates fill a two-column grid to the right of the lead.
 # --tabs: one tab per teammate in the lead's workspace (ArcaTerm: a child tab of the lead's tab) instead.
 # --tmux was removed (cmux or ArcaTerm only): exit 2.
@@ -926,7 +926,7 @@ if [ -n "$model" ]; then
   fi
 fi
 if [ -z "$model" ]; then
-  # No [model]: opus, the default for every role except ticket implementers (sonnet). Never
+  # No [model]: opus, the default for every role, ticket implementers included. Never
   # claude's own default model, which may be one /team does not offer.
   model=$(_pick_model opus 2>/dev/null) || { echo "spawn: no opus- or sonnet-tier model is offered here (team.sh models)" >&2; exit 3; }
   echo "note: no model given for $team-$role; using $model (pass one per role: team.sh pick-model opus|sonnet)" >&2
@@ -942,10 +942,11 @@ pdir=$(dirname "$pfile")
 pmode=${TEAM_PERMISSION_MODE:-auto}
 
 # Subagents launched without a model default to haiku (managed settings can force it), which /team
-# does not use, so point them at the newest sonnet -- resolved here, in-process, sonnet tier only.
-if submodel=$(_pick_model sonnet 2>/dev/null) && [ -n "$submodel" ]; then :; else
+# does not use, so point them at the newest opus -- resolved here, in-process, opus tier only
+# (pick-model exits 1 when it fell back to sonnet, and the variable is then left unset).
+if submodel=$(_pick_model opus 2>/dev/null) && [ -n "$submodel" ]; then :; else
   submodel=-
-  echo "warn: no sonnet-tier model; CLAUDE_CODE_SUBAGENT_MODEL not set for $title" >&2
+  echo "warn: no opus-tier model; CLAUDE_CODE_SUBAGENT_MODEL not set for $title" >&2
 fi
 
 if [ -n "$worktree" ]; then

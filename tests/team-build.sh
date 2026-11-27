@@ -342,8 +342,8 @@ JSON
 
 # ══════════════════════════════════════════════════════════════════
 # N1/N2 — CLAUDE_CODE_SUBAGENT_MODEL set in-process, exported in cmd
-# When pick-model sonnet exits 0, spawn must export CLAUDE_CODE_SUBAGENT_MODEL
-# to the newest sonnet in the cmd string (not via a subshell expansion that
+# When pick-model opus exits 0, spawn must export CLAUDE_CODE_SUBAGENT_MODEL
+# to the newest opus in the cmd string (not via a subshell expansion that
 # would expand empty when run from a worktree).
 # ══════════════════════════════════════════════════════════════════
 {
@@ -354,9 +354,9 @@ JSON
   (cd "$R" && bash "$TEAM_SH" spawn "$TM" worker "$pf" sonnet) \
     >/dev/null 2>&1 && true || true
   rm -f "$TEAM_REG_DIR/team-$TM.tabs"
-  # CLAUDE_CODE_SUBAGENT_MODEL=<newest-sonnet> must appear in cmd (stub: system.ai.claude-sonnet-5-5[1m])
+  # CLAUDE_CODE_SUBAGENT_MODEL=<newest-opus> must appear in cmd (stub: system.ai.claude-opus-5-5[1m])
   # Fixed string: the logged command is %q-quoted, so the id's [1m] shows up as \[1m\].
-  grep -qF 'CLAUDE_CODE_SUBAGENT_MODEL=system.ai.claude-sonnet-5-5\[1m\]' "$CMUX_LOG" \
+  grep -qF 'CLAUDE_CODE_SUBAGENT_MODEL=system.ai.claude-opus-5-5\[1m\]' "$CMUX_LOG" \
     && pass "N1/N2: CLAUDE_CODE_SUBAGENT_MODEL set in spawned cmd" \
     || fail "N1/N2: CLAUDE_CODE_SUBAGENT_MODEL set in spawned cmd" \
        "cmux=$(grep SUBAGENT_MODEL "$CMUX_LOG" || echo '(not found)')"

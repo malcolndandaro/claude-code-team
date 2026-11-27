@@ -51,15 +51,16 @@ assumption otherwise gets paid once per teammate.
   files per role when editing, 2–3 roles.
 
 ## Choosing models
-Only two tiers are offered: **opus** and **sonnet**. Ticket implementers run on sonnet;
-every other role — reviewers, the adversarial role, researchers, build-run roles — runs on
-opus. `team.sh models` lists what this machine offers in those tiers (the set is
+Only two tiers are offered: **opus** and **sonnet**. Every role runs on opus — ticket
+implementers, reviewers, the adversarial role, researchers, build-run roles; sonnet only
+when a role spec or you ask for it. The lead plans on Fable: planning, the spec and the
+tickets are the lead's own work, so start `/team` from a session on a Fable-tier model.
+`team.sh models` lists what this machine offers in those tiers (the set is
 org-managed, so it is read at run time, not hardcoded), and `team.sh pick-model opus|sonnet`
 returns the newest `claude-*` id of a tier; with no opus it falls back to sonnet and exits 1.
 A haiku-tier id (including GLM / Kimi, which behave as haiku) is refused before any pane
 opens, and a teammate spawned without a model gets the newest opus. Subagents run on
-sonnet by default, and every subagent call names its model (sonnet, or opus for judgment;
-never cheaper). The roster you approve shows each role's model, so you can change any of
+opus, and every subagent call names it (never a cheaper model). The roster you approve shows each role's model, so you can change any of
 them before spawning, and the run record notes what each role ran on. `--model` forces
 one model everywhere.
 
@@ -77,7 +78,7 @@ one model everywhere.
                  the lead grills the feature with you, then writes the spec (to-spec)
                  and the tickets (to-tickets, which you approve). You approve the queue;
                  the lead claims every runnable slice (blockers done, no file or
-                 Databricks-bundle overlap) and spawns one sonnet implementer per slice,
+                 Databricks-bundle overlap) and spawns one opus implementer per slice,
                  each in its own worktree, running /run-afk's Part B. As each one
                  reports, the lead rebases its `Slice NN:` commit onto the branch you
                  started from, fast-forwards it and marks the slice done, then claims
