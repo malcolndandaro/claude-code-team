@@ -71,8 +71,20 @@
 #                                             slice commit; github: comment + close). exit 2 refused, nothing changed (not
 #                                             finished, wrong branch, dirty checkout, no "Slice <id>:" commit, or it touches
 #                                             .scratch/); exit 5 rebase conflict, aborted, nothing changed, files listed
+#   team.sh stalls [--min N] [--self] [<team>]
+#                                          -> Bash tool calls blocked on an idle child, read-only (never kills). Scans each live
+#                                             teammate's claude process (found by the --session-id/--resume <sid> in its argv,
+#                                             registry col 10; works for cmux and ArcaTerm) and, with --self, the caller's own
+#                                             (the parent of its nearest Bash tool shell: covers --inline teammates and background
+#                                             subagents); give either or both. A hit is a child of a Bash tool shell (argv has
+#                                             `shell-snapshots`) whose current leaf has run >= N minutes (default 5), is not `sleep`,
+#                                             and whose subtree gained no CPU time and was never in state R across two ps samples
+#                                             TEAM_STALLS_SAMPLE seconds apart (default 3). One line per hit:
+#                                             "<team>-<role>|self<TAB><shell pid><TAB><leaf pid><TAB><elapsed><TAB><command, 80 chars>".
+#                                             exit 0 none, 1 stalls found, 2 usage, 3 no registry (<team>) or --self outside a
+#                                             Claude Code Bash tool shell. TEAM_STALLS_FROM=<pid> starts the --self walk there (tests)
 #   (role, roles, role-pull, role-promote live in lib/roles.sh; status, monitor, sync in lib/status.sh;
-#    the ArcaTerm pane calls in lib/arcaterm.sh; tickets and integrate in lib/tickets.sh)
+#    stalls in lib/stalls.sh; the ArcaTerm pane calls in lib/arcaterm.sh; tickets and integrate in lib/tickets.sh)
 #   team.sh facts-lint [--pre-append <file>]  -> freshness of .team/facts.md facts (FRESH/CHECK/GONE/NOANCHOR + DUP); --pre-append scans <file> for secrets
 #   team.sh doccheck            -> doc drift guard: retired phrases, subcommands documented, SKILL flags present in HELP
 #   team.sh --help              -> prints this header. Any other unknown subcommand exits 2 (it never falls through to spawn).
@@ -134,7 +146,7 @@
 set -euo pipefail
 # Dispatch: anything not listed is refused here, because an unknown word would
 # otherwise fall through to the spawn path below and open a real pane.
-subs="init lead-title reap clean close finish models pick-model role roles role-pull role-promote status monitor sync tickets integrate facts-lint doccheck show list spawn"
+subs="init lead-title reap clean close finish models pick-model role roles role-pull role-promote status monitor sync stalls tickets integrate facts-lint doccheck show list spawn"
 here=$(cd "$(dirname "$0")" && pwd)
 _usage() { sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
 case ${1:-} in
@@ -440,15 +452,15 @@ _mates() { [ -f "$1" ] || return 0; awk '($3=="pane" || $3=="tab") && $9!="finis
 
 # Libraries: functions only (sub_<name> per subcommand), sourced after the helpers they use,
 # so a missing lib only disables its own subcommands.
-for _lib in "$here/lib/roles.sh" "$here/lib/status.sh" "$here/lib/arcaterm.sh" "$here/lib/tickets.sh"; do
+for _lib in "$here/lib/roles.sh" "$here/lib/status.sh" "$here/lib/stalls.sh" "$here/lib/arcaterm.sh" "$here/lib/tickets.sh"; do
   # shellcheck source=/dev/null
   if [ -f "$_lib" ]; then . "$_lib"; fi
 done
 case $sub in
-  role|roles|role-pull|role-promote|status|monitor|sync|tickets|integrate)
+  role|roles|role-pull|role-promote|status|monitor|sync|stalls|tickets|integrate)
     fn="sub_${sub//-/_}"
     declare -F "$fn" >/dev/null || {
-      case $sub in status|monitor|sync) l=status ;; tickets|integrate) l=tickets ;; *) l=roles ;; esac
+      case $sub in status|monitor|sync) l=status ;; stalls) l=stalls ;; tickets|integrate) l=tickets ;; *) l=roles ;; esac
       echo "team.sh: '$sub' needs $here/lib/$l.sh, which is missing" >&2; exit 3; }
     "$fn" "$@"; exit $? ;;
 esac

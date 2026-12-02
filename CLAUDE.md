@@ -40,7 +40,7 @@ in CI or as a manual pre-push check so you keep the global hook.
 
 ## The full gate set
 
-`doccheck` is the doc guard only. Before merging a branch, run all seven suites
+`doccheck` is the doc guard only. Before merging a branch, run all eight suites
 from the main checkout with `TEAM_MEMBER` unset (an inherited value makes
 `rev4-3` fail for the wrong reason). Each suite also unsets `MACTERM_SESSION` and
 `TEAM_BACKEND` (team-arcaterm.sh then sets its own, against an `arcaterm` stub), so a run
@@ -56,6 +56,7 @@ bash tests/status-render.sh   # monitor frames, widths, colour gate
 bash tests/team-finish.sh     # finish guards, --resume, round baselines
 bash tests/team-arcaterm.sh   # the ArcaTerm backend: spawn grid, launcher, close/finish/reap, states
 bash tests/team-tickets.sh    # ticket runs: claim, integrate (rebase + ff), tracked/ignored .scratch
+bash tests/team-stalls.sh     # stall watch: idle/busy/young children, --self, exit codes (stub ps)
 bash team.sh facts-lint       # CHECK rows are expected when cited files changed
 ```
 

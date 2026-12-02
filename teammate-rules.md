@@ -28,6 +28,12 @@ the slowest teammate sets the pace for the whole team.
   Never a cheaper model (sonnet, haiku, or anything that behaves as one), not even for a
   grep sweep, and never leave `model` out: managed settings can force a model-less Explore
   or general-purpose subagent onto haiku.
+- **Watch background subagents for stalls.** While one runs, keep a 5-minute watcher: a
+  `run_in_background` Bash call `sleep 300; bash ~/.claude/skills/team/team.sh stalls --self`. Each line
+  it prints is a Bash command blocked on an idle child: if that child waits on input (a pager, `eza`, an
+  unterminated heredoc), kill that pid alone, SendMessage the subagent what blocked it, and start the next
+  watcher; leave busy work alone. In your own commands use `/bin/ls` (bare `ls` may be aliased to `eza`)
+  and `timeout 120` around anything that might block.
 - **Write a one-line status update** at each major step (e.g. `investigating facts`,
   `running facts-lint`, `drafting report`) to the exact path your spawn prompt gives you.
   `<role>` in those paths is the bare role name without the `<team>-` prefix — a teammate
