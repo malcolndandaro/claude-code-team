@@ -15,7 +15,7 @@ fails=0; passes=0
 pass() { echo "PASS  $1"; passes=$((passes+1)); }
 fail() { echo "FAIL  $1${2:+ — $2}"; fails=$((fails+1)); }
 
-unset TEAM_MEMBER TEAM_BACKEND CMUX_WORKSPACE_ID CMUX_SURFACE_ID
+unset TEAM_MEMBER TEAM_MODEL TEAM_BACKEND CMUX_WORKSPACE_ID CMUX_SURFACE_ID
 
 # ── PATH stubs — never open real panes, sessions, or terminals ──
 mkdir -p "$W/bin"

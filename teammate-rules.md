@@ -24,10 +24,17 @@ the slowest teammate sets the pace for the whole team.
   reached"; it never runs. Dispatch in batches of 4, wait for all 4 to return, then
   dispatch the next batch.
   Verify that every subagent you dispatched actually returned a notification before
-  treating its work as done. Every subagent call must pass `model: opus`.
+  treating its work as done.
+<!-- tiers-only -->
+  Every subagent call must pass `model: opus`.
   Never a cheaper model (sonnet, haiku, or anything that behaves as one), not even for a
   grep sweep, and never leave `model` out: managed settings can force a model-less Explore
   or general-purpose subagent onto haiku.
+<!-- /tiers-only -->
+<!-- teammodel-only -->
+  Your subagents run on the same model as the team: this session
+  forces it onto every subagent call, so dispatch them with no `model`.
+<!-- /teammodel-only -->
 - **Watch background subagents for stalls.** While one runs, keep a 5-minute watcher: a
   `run_in_background` Bash call `sleep 300; bash ~/.claude/skills/team/team.sh stalls --self`. Each line
   it prints is a Bash command blocked on an idle child: if that child waits on input (a pager, `eza`, an

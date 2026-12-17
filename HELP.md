@@ -18,7 +18,7 @@ and writes the final synthesis.
     --autoroles      Scan the project (README, layout, tests, git diff, stack) and propose
                      roles from it; waits for your OK before spawning
     --model M        Force one model for every teammate: opus, sonnet, or a full id of
-                     either tier. Default: the lead picks per role (see Choosing models)
+                     either tier. Default: the team model for every role (see Choosing models)
     --tabs           One tab per teammate instead of panes (cmux or ArcaTerm)
     --no-caveman     Teammates write normal prose instead of caveman terse style
     --autoclose      Close the team right after the final synthesis
@@ -51,18 +51,29 @@ assumption otherwise gets paid once per teammate.
   files per role when editing, 2–3 roles.
 
 ## Choosing models
-Only two tiers are offered: **opus** and **sonnet**. Every role runs on opus — ticket
-implementers, reviewers, the adversarial role, researchers, build-run roles; sonnet only
-when a role spec or you ask for it. The lead plans on Fable: planning, the spec and the
-tickets are the lead's own work, so start `/team` from a session on a Fable-tier model.
-`team.sh models` lists what this machine offers in those tiers (the set is
-org-managed, so it is read at run time, not hardcoded), and `team.sh pick-model opus|sonnet`
-returns the newest `claude-*` id of a tier; with no opus it falls back to sonnet and exits 1.
-A haiku-tier id (including GLM / Kimi, which behave as haiku) is refused before any pane
-opens, and a teammate spawned without a model gets the newest opus. Subagents run on
-opus, and every subagent call names it (never a cheaper model). The roster you approve shows each role's model, so you can change any of
-them before spawning, and the run record notes what each role ran on. `--model` forces
-one model everywhere.
+Every role runs on the **team model** — ticket implementers, reviewers, the adversarial
+role, researchers, build-run roles. The team model is `TEAM_MODEL` when your environment
+sets it, else the newest opus; `team.sh pick-model team` prints it, and a teammate spawned
+without a model gets it. The lead plans: planning, the spec and the tickets are the lead's
+own work, so start `/team` from a session on the model you want them done on.
+
+`TEAM_MODEL` is one model for the whole team, taken as given: any id, also one the picker
+does not offer or lists as haiku-tier. Every teammate starts on it, a role's preferred
+tier no longer applies, and it is forced onto every subagent a teammate dispatches
+(`CLAUDE_CODE_SUBAGENT_MODEL` with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`). It is not
+checked, so a mistyped id opens panes that are dead on arrival.
+
+Without `TEAM_MODEL` only two tiers are offered, **opus** and **sonnet**; sonnet only
+when a role spec or you ask for it. `team.sh models` lists what this machine offers in
+those tiers (the set is org-managed, so it is read at run time, not hardcoded), and
+`team.sh pick-model opus|sonnet` returns the newest `claude-*` id of a tier; with no opus
+it falls back to sonnet and exits 1. A haiku-tier id (including GLM / Kimi, which behave
+as haiku) is refused before any pane opens. Subagents run on opus, and every subagent
+call names it (never a cheaper model).
+
+The roster you approve shows each role's model, so you can change any of them before
+spawning, and the run record notes what each role ran on. `--model` forces one model
+everywhere.
 
 ## Run types
     Review run   Read-only task, or not a git repo. Teammates share the working tree;
@@ -78,12 +89,12 @@ one model everywhere.
                  the lead grills the feature with you, then writes the spec (to-spec)
                  and the tickets (to-tickets, which you approve). You approve the queue;
                  the lead claims every runnable slice (blockers done, no file or
-                 Databricks-bundle overlap) and spawns one opus implementer per slice,
+                 Databricks-bundle overlap) and spawns one implementer per slice,
                  each in its own worktree, running /run-afk's Part B. As each one
                  reports, the lead rebases its `Slice NN:` commit onto the branch you
                  started from, fast-forwards it and marks the slice done, then claims
                  what that unblocked. A conflict goes back to that implementer. When the
-                 queue is empty, an opus reviewer and an opus skeptic challenge the merged
+                 queue is empty, a reviewer and a skeptic challenge the merged
                  diff. Same tickets and tracker as /run-afk, so either picks up where the
                  other stopped; GitHub mode closes each issue as its slice lands.
     Needs: run-afk's tracker tools (~/.claude/skills/run-afk/ralph/lib, or
@@ -269,11 +280,11 @@ side's best evidence) · Dropped (refuted) · Next steps.
 
 ## Notes
 - Teammates start in auto permission mode (set TEAM_PERMISSION_MODE to override). Only
-  opus- and sonnet-tier models are offered (see Choosing models).
+  opus- and sonnet-tier models are offered, plus `TEAM_MODEL` (see Choosing models).
 - The hard cap is 8 teammates (spawn refuses beyond it).
 - Cost: every teammate is a full Claude session with its own context window,
-  so cost scales with team size. Prefer 2–3 sharp roles; the lead already fits a model
-  to each role, so reach for `--model` only to force one model everywhere.
+  so cost scales with team size. Prefer 2–3 sharp roles; every role already runs on
+  the team model, so reach for `--model` only to force another one everywhere.
 - Give roles separate files when the task edits code.
 - This emulates Claude Code's experimental agent teams for setups where they're
   unavailable (e.g. disabled by managed settings); the lead relays challenge

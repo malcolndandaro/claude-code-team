@@ -42,7 +42,8 @@ in CI or as a manual pre-push check so you keep the global hook.
 
 `doccheck` is the doc guard only. Before merging a branch, run all eight suites
 from the main checkout with `TEAM_MEMBER` unset (an inherited value makes
-`rev4-3` fail for the wrong reason). Each suite also unsets `MACTERM_SESSION` and
+`rev4-3` fail for the wrong reason). Each suite also unsets `TEAM_MODEL` (an
+inherited one would replace every default model the suites assert), and `MACTERM_SESSION` and
 `TEAM_BACKEND` (team-arcaterm.sh then sets its own, against an `arcaterm` stub), so a run
 from an ArcaTerm pane never reaches the real `arcaterm` CLI:
 

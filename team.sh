@@ -34,9 +34,10 @@
 #   team.sh list <team>         -> each teammate: working (<pane>) / tab (in your pane, running) / finished / dead
 #                                  (cmux says not found; ArcaTerm: pane gone, or its claude session exited) / unknown
 #                                  (a row of the other terminal, or no answer); MODEL_GONE when its model left the picker
-#   team.sh models              -> models /team offers here (opus and sonnet tier only), best tier first
-#   team.sh pick-model <tier>   -> newest claude-* model id for opus|sonnet; exit 1 = fell back a tier
-#                                  (warning on stderr), 2 = bad tier, 3 = nothing matches
+#   team.sh models              -> models /team offers here: TEAM_MODEL if set, then the opus and sonnet tiers, best first
+#   team.sh pick-model <tier>   -> newest claude-* model id for opus|sonnet; `team` = the team model (TEAM_MODEL
+#                                  if set, else as opus); exit 1 = fell back a tier (warning on stderr),
+#                                  2 = bad tier, 3 = nothing matches
 #   team.sh role <name>         -> print a role spec path (project override, then shared library); exit 2 bad name, 3 if none
 #   team.sh roles               -> list roles available here: "<name>  project|user  <path>  <status>", status one of
 #                                  in-sync|local-ahead|global-ahead|diverged|diverged (no base)|project-only|library-only
@@ -103,8 +104,9 @@
 #     `notify`, no integrated-browser rules for teammates.
 # A row records the backend that opened it (col 1); close, finish and reap act only on rows of the current backend.
 # init, status, roles, models and the facts/doc checks need no terminal.
-# TEAM_MODELS_FILE: read the model picker (and the default "model") from this JSON file instead of
-# managed-settings/settings.json.
+# TEAM_MODELS_FILE: read the model picker from this JSON file instead of managed-settings/settings.json.
+# TEAM_MODEL: one model for the whole team, taken as given (any id, in the picker or not, no tier check):
+# every teammate spawned without a [model] starts on it, and it is forced onto each teammate's subagents.
 # --worktree: the teammate works in its own git worktree .team/worktrees/<team>-<role>
 # on branch team/<team>-<role> (created from HEAD, or reused if it survived a `clean`), like a
 # separate person. Needs at least one commit. Each new worktree is pre-accepted in ~/.claude.json
@@ -126,6 +128,7 @@
 # request and silently ignores a new one, so anything a resumed teammate must be told goes in <prompt-file>.
 # Every teammate runs with CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=4, and with
 # CLAUDE_CODE_SUBAGENT_MODEL=<newest opus> when `pick-model opus` finds one exactly (omitted on fallback).
+# With TEAM_MODEL set it is CLAUDE_CODE_SUBAGENT_MODEL=$TEAM_MODEL plus CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1.
 # Layout: default splits the lead's tab -- teammates fill a two-column grid to the right of the lead.
 # --tabs: one tab per teammate in the lead's workspace (ArcaTerm: a child tab of the lead's tab) instead.
 # --tmux was removed (cmux or ArcaTerm only): exit 2.
@@ -133,8 +136,9 @@
 # $TEAM_REG_DIR/team-<team>-<role>.launch.sh and types only `bash <that file>`; close and reap remove it.
 # ArcaTerm titles a split pane itself (its process or agent), so only a --tabs teammate carries <team>-<role>.
 # Models: /team offers only opus- and sonnet-tier models (by `behavesAs`, so GLM/Kimi and every other
-# haiku-tier id are not offered and spawn refuses them, exit 3). With no [model] a teammate gets the
-# newest opus (`pick-model opus`). Every teammate uses TEAM_PERMISSION_MODE (default auto).
+# haiku-tier id are not offered and spawn refuses them, exit 3), plus TEAM_MODEL. With no [model] a
+# teammate gets the team model (`pick-model team`: TEAM_MODEL if set, else the newest opus).
+# Every teammate uses TEAM_PERMISSION_MODE (default auto).
 # Spawned tabs/panes are recorded in $TEAM_REG_DIR/team-<team>.tabs (default /tmp; tests point it at a
 # scratch dir so they never read or rewrite live registries), one row each (written by _reg_add):
 # "<backend:cmux|arcaterm> <ref> <layout:pane|tab|dash> <title> <model|-> <subagent-model|-> <run-dir|-> <project-root>
@@ -218,6 +222,11 @@ else:
 rows = [r for r in rows if r[2] in ("opus", "sonnet")]
 order = {"opus": 0, "sonnet": 1}
 rows.sort(key=lambda r: order[r[2]])
+# TEAM_MODEL is the user's own choice for the whole team, so it is offered as given, first, whatever
+# the picker says about it. An id already offered above keeps its row and its tier.
+team = os.environ.get("TEAM_MODEL", "").strip()
+if team and all(r[1] != team for r in rows):
+    rows.insert(0, ("Team model", team, "team"))
 for r in rows:
     print("\t".join(r))
 PY
@@ -227,8 +236,13 @@ PY
 # equal versions keep list order). Non-claude models that behave as a tier (GLM, Kimi) are
 # only ever used by explicit id. An empty opus tier falls back to sonnet:
 # warning on stderr, return 1. Return 2 = bad tier, 3 = nothing at or below the tier.
+# `team` is the team model, the default for every role: TEAM_MODEL when set, else whatever opus gives.
 _pick_model() {
-  case ${1:-} in opus|sonnet) ;; *) echo "pick-model: tier must be opus|sonnet" >&2; return 2 ;; esac
+  case ${1:-} in team|opus|sonnet) ;; *) echo "pick-model: tier must be team|opus|sonnet" >&2; return 2 ;; esac
+  if [ "$1" = team ]; then
+    [ -z "${TEAM_MODEL:-}" ] || { printf '%s\n' "$TEAM_MODEL"; return 0; }
+    set -- opus
+  fi
   local rows; rows=$(_team_models) || return 3
   printf '%s\n' "$rows" | python3 -c '
 import re, sys
@@ -938,10 +952,10 @@ if [ -n "$model" ]; then
   fi
 fi
 if [ -z "$model" ]; then
-  # No [model]: opus, the default for every role, ticket implementers included. Never
-  # claude's own default model, which may be one /team does not offer.
-  model=$(_pick_model opus 2>/dev/null) || { echo "spawn: no opus- or sonnet-tier model is offered here (team.sh models)" >&2; exit 3; }
-  echo "note: no model given for $team-$role; using $model (pass one per role: team.sh pick-model opus|sonnet)" >&2
+  # No [model]: the team model (TEAM_MODEL, else the newest opus), the default for every role, ticket
+  # implementers included. Never claude's own default model, which may be one /team does not offer.
+  model=$(_pick_model team 2>/dev/null) || { echo "spawn: no opus- or sonnet-tier model is offered here (team.sh models)" >&2; exit 3; }
+  echo "note: no model given for $team-$role; using $model (pass one per role: team.sh pick-model team|opus|sonnet)" >&2
 fi
 title="$team-$role"
 reg=$(_reg "$team")
@@ -956,7 +970,12 @@ pmode=${TEAM_PERMISSION_MODE:-auto}
 # Subagents launched without a model default to haiku (managed settings can force it), which /team
 # does not use, so point them at the newest opus -- resolved here, in-process, opus tier only
 # (pick-model exits 1 when it fell back to sonnet, and the variable is then left unset).
-if submodel=$(_pick_model opus 2>/dev/null) && [ -n "$submodel" ]; then :; else
+# TEAM_MODEL is one model for the whole team, so it is forced: neither a model named on a subagent
+# call nor a managed hook can then move a teammate's subagent off it.
+subforce=
+if [ -n "${TEAM_MODEL:-}" ]; then
+  submodel=$TEAM_MODEL subforce=1
+elif submodel=$(_pick_model opus 2>/dev/null) && [ -n "$submodel" ]; then :; else
   submodel=-
   echo "warn: no opus-tier model; CLAUDE_CODE_SUBAGENT_MODEL not set for $title" >&2
 fi
@@ -1043,12 +1062,17 @@ sysprompt="$(_reg_dir)/team-$team-$role.sysprompt.md"
 # teammate-rules.md fences terminal-specific bullets in <!-- cmux-only --> / <!-- arcaterm-only --> blocks:
 # a teammate gets only its own terminal's blocks (fence lines dropped), so it is never told to run a CLI it lacks.
 drop=arcaterm; [ "$be" != arcaterm ] || drop=cmux
+# Same for the subagent-model rule: <!-- teammodel-only --> with TEAM_MODEL (forced, so no model on a
+# call), <!-- tiers-only --> without it (opus named on every call).
+dropm=teammodel; [ -z "${TEAM_MODEL:-}" ] || dropm=tiers
 if [ -f "$rulesfile" ]; then
-  sed -e "/^<!-- $drop-only -->\$/,/^<!-- \/$drop-only -->\$/d" -e '/^<!-- \/\{0,1\}[a-z]*-only -->$/d' "$rulesfile" >> "$sysprompt"
+  sed -e "/^<!-- $drop-only -->\$/,/^<!-- \/$drop-only -->\$/d" -e "/^<!-- $dropm-only -->\$/,/^<!-- \/$dropm-only -->\$/d" \
+      -e '/^<!-- \/\{0,1\}[a-z]*-only -->$/d' "$rulesfile" >> "$sysprompt"
 fi
 if [ -n "$caveman" ] && [ -f "$cavefile" ]; then printf '\n\n' >> "$sysprompt"; cat "$cavefile" >> "$sysprompt"; fi
 envs="CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=4 TEAM_MEMBER=$(printf %q "$title")"
 [ "$submodel" != - ] && envs+=" CLAUDE_CODE_SUBAGENT_MODEL=$(printf %q "$submodel")"
+[ -z "$subforce" ] || envs+=" CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1"
 # Our own session id, recorded in the registry, so a later round can `claude --resume` it. A resumed
 # session keeps its id (live-probed). Permission mode and allowlist are passed again on resume; the
 # system prompt is not: claude replays the one recorded at the session's first request and ignores a

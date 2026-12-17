@@ -78,7 +78,7 @@ chmod +x "$W/bin/claude"
 export PATH="$W/bin:$PATH"
 export CMUX_LOG CLAUDE_LOG
 # Run from inside a teammate pane TEAM_MEMBER is inherited and makes lead-title a no-op (rev4-3).
-unset TEAM_MEMBER
+unset TEAM_MEMBER TEAM_MODEL   # an inherited TEAM_MODEL would replace every default model asserted here
 # Run from an ArcaTerm pane, MACTERM_SESSION (or TEAM_BACKEND) would route a case that blanks the
 # CMUX_* vars to the real arcaterm CLI; tests/team-arcaterm.sh covers that backend with a stub.
 unset MACTERM_SESSION TEAM_BACKEND
@@ -277,9 +277,9 @@ _mkrun() {
 # pick-model haiku → exit 2: /team offers only opus and sonnet tier
 {
   out=$(bash "$TEAM_SH" pick-model haiku 2>&1) && rc=0 || rc=$?
-  [ "$rc" = 2 ] && [[ $out == *"tier must be opus|sonnet"* ]] \
-    && pass "design-B: pick-model haiku → exit 2 (opus|sonnet only)" \
-    || fail "design-B: pick-model haiku → exit 2 (opus|sonnet only)" "rc=$rc out=$out"
+  [ "$rc" = 2 ] && [[ $out == *"tier must be team|opus|sonnet"* ]] \
+    && pass "design-B: pick-model haiku → exit 2 (team|opus|sonnet only)" \
+    || fail "design-B: pick-model haiku → exit 2 (team|opus|sonnet only)" "rc=$rc out=$out"
 }
 
 # models lists opus and sonnet tier only: no haiku, no GLM (behaves as haiku)
@@ -360,6 +360,102 @@ JSON
     && pass "N1/N2: CLAUDE_CODE_SUBAGENT_MODEL set in spawned cmd" \
     || fail "N1/N2: CLAUDE_CODE_SUBAGENT_MODEL set in spawned cmd" \
        "cmux=$(grep SUBAGENT_MODEL "$CMUX_LOG" || echo '(not found)')"
+}
+
+# ══════════════════════════════════════════════════════════════════
+# TM — TEAM_MODEL: one model for the whole team, taken as given
+# Set in the lead's environment, it is every teammate's model and is forced onto every
+# subagent a teammate dispatches, also when no picker offers it (TEAM_ID is in none).
+# ══════════════════════════════════════════════════════════════════
+TEAM_ID='acme.custom-7[1m]'
+
+# pick-model team → TEAM_MODEL when set, else the newest opus
+{
+  out=$(TEAM_MODEL="$TEAM_ID" bash "$TEAM_SH" pick-model team 2>/dev/null) && rc=0 || rc=$?
+  [ "$rc" = 0 ] && [ "$out" = "$TEAM_ID" ] \
+    && pass "TM: pick-model team → TEAM_MODEL when set" \
+    || fail "TM: pick-model team → TEAM_MODEL when set" "rc=$rc out=$out"
+  out=$(bash "$TEAM_SH" pick-model team 2>/dev/null) && rc=0 || rc=$?
+  [ "$rc" = 0 ] && [ "$out" = "system.ai.claude-opus-5-5[1m]" ] \
+    && pass "TM: pick-model team → newest opus without TEAM_MODEL" \
+    || fail "TM: pick-model team → newest opus without TEAM_MODEL" "rc=$rc out=$out"
+}
+
+# models lists TEAM_MODEL first as [team] and keeps both tiers; an id the picker already
+# offers keeps its own tier, is listed once, and is still what pick-model opus returns
+{
+  out=$(TEAM_MODEL="$TEAM_ID" bash "$TEAM_SH" models 2>&1) && rc=0 || rc=$?
+  first=$(head -1 <<<"$out")
+  [ "$rc" = 0 ] && [[ $first == *"$TEAM_ID"*"[team]"* ]] && [[ $out == *"[opus]"* ]] && [[ $out == *"[sonnet]"* ]] \
+    && pass "TM: models lists TEAM_MODEL first as [team], tiers kept" \
+    || fail "TM: models lists TEAM_MODEL first as [team], tiers kept" "rc=$rc out=$out"
+  OPUS='system.ai.claude-opus-5-5[1m]'
+  out=$(TEAM_MODEL="$OPUS" bash "$TEAM_SH" models 2>&1) && rc=0 || rc=$?
+  picked=$(TEAM_MODEL="$OPUS" bash "$TEAM_SH" pick-model opus 2>/dev/null) || true
+  [ "$rc" = 0 ] && [ "$(grep -cF "$OPUS" <<<"$out")" = 1 ] && [[ $out != *"[team]"* ]] && [ "$picked" = "$OPUS" ] \
+    && pass "TM: a TEAM_MODEL the picker offers keeps its tier" \
+    || fail "TM: a TEAM_MODEL the picker offers keeps its tier" "rc=$rc picked=$picked out=$out"
+}
+
+# spawn with no [model] → the teammate starts on TEAM_MODEL, its subagents are forced onto it,
+# the registry records both, and its rules tell it to dispatch subagents with no model
+{
+  R="$W/tm1"; _mkgit "$R"
+  pf="$R/p.md"; printf 'prompt\n' > "$pf"
+  TM="tm1$$"
+  _reset_logs
+  (cd "$R" && TEAM_MODEL="$TEAM_ID" bash "$TEAM_SH" spawn "$TM" worker "$pf") >/dev/null 2>&1 && rc=0 || rc=$?
+  cols=$(awk '{print $5" "$6; exit}' "$TEAM_REG_DIR/team-$TM.tabs" 2>/dev/null) || cols=
+  sp=$(cat "$TEAM_REG_DIR/team-$TM-worker.sysprompt.md" 2>/dev/null) || sp=
+  rm -f "$TEAM_REG_DIR/team-$TM.tabs"
+  # Fixed strings: the logged command is %q-quoted, so the id's [1m] shows up as \[1m\].
+  [ "$rc" = 0 ] && grep -qF -- '--model acme.custom-7\[1m\]' "$CMUX_LOG" \
+    && grep -qF 'CLAUDE_CODE_SUBAGENT_MODEL=acme.custom-7\[1m\]' "$CMUX_LOG" \
+    && grep -qF 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1' "$CMUX_LOG" \
+    && pass "TM: spawn without a model starts the teammate on TEAM_MODEL and forces its subagents onto it" \
+    || fail "TM: spawn without a model starts the teammate on TEAM_MODEL and forces its subagents onto it" \
+       "rc=$rc cmux=$(grep -oE -- '(--model|CLAUDE_CODE_SUBAGENT_MODEL[A-Z_]*=)[^ ]*' "$CMUX_LOG" | tr '\n' ' ' || echo '(none)')"
+  [ "$cols" = "$TEAM_ID $TEAM_ID" ] \
+    && pass "TM: the registry records TEAM_MODEL as model and subagent model" \
+    || fail "TM: the registry records TEAM_MODEL as model and subagent model" "cols=$cols"
+  [[ $sp == *"forces it onto every subagent call"* ]] && [[ $sp != *'must pass `model: opus`'* ]] && [[ $sp != *"-only -->"* ]] \
+    && pass "TM: a TEAM_MODEL teammate is told to dispatch subagents with no model" \
+    || fail "TM: a TEAM_MODEL teammate is told to dispatch subagents with no model" "${sp:0:120}"
+}
+
+# The same id passed as [model] is accepted with TEAM_MODEL set, and refused without it
+{
+  R="$W/tm2"; _mkgit "$R"
+  pf="$R/p.md"; printf 'prompt\n' > "$pf"
+  TM="tm2$$"
+  _reset_logs
+  (cd "$R" && TEAM_MODEL="$TEAM_ID" bash "$TEAM_SH" spawn "$TM" worker "$pf" "$TEAM_ID") >/dev/null 2>&1 && rc=0 || rc=$?
+  rm -f "$TEAM_REG_DIR/team-$TM.tabs"
+  [ "$rc" = 0 ] && grep -qF -- '--model acme.custom-7\[1m\]' "$CMUX_LOG" \
+    && pass "TM: TEAM_MODEL's id is accepted as [model]" \
+    || fail "TM: TEAM_MODEL's id is accepted as [model]" "rc=$rc"
+  _reset_logs
+  out=$(cd "$R" && bash "$TEAM_SH" spawn "$TM" worker "$pf" "$TEAM_ID" 2>&1) && rc=0 || rc=$?
+  [ "$rc" = 3 ] && [[ $out == *"model not offered: $TEAM_ID"* ]] && ! grep -qE 'new-split|new-surface' "$CMUX_LOG" \
+    && pass "TM: the same id is refused without TEAM_MODEL (exit 3, no pane)" \
+    || fail "TM: the same id is refused without TEAM_MODEL (exit 3, no pane)" "rc=$rc out=${out:0:120}"
+}
+
+# Without TEAM_MODEL nothing is forced: subagents default to the newest opus and the teammate
+# is told to name opus on every call
+{
+  R="$W/tm3"; _mkgit "$R"
+  pf="$R/p.md"; printf 'prompt\n' > "$pf"
+  TM="tm3$$"
+  _reset_logs
+  (cd "$R" && bash "$TEAM_SH" spawn "$TM" worker "$pf") >/dev/null 2>&1 && rc=0 || rc=$?
+  sp=$(cat "$TEAM_REG_DIR/team-$TM-worker.sysprompt.md" 2>/dev/null) || sp=
+  rm -f "$TEAM_REG_DIR/team-$TM.tabs"
+  [ "$rc" = 0 ] && grep -qF -- '--model system.ai.claude-opus-5-5\[1m\]' "$CMUX_LOG" \
+    && ! grep -qF 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE' "$CMUX_LOG" \
+    && [[ $sp == *'must pass `model: opus`'* ]] && [[ $sp != *"forces it onto every subagent call"* ]] && [[ $sp != *"-only -->"* ]] \
+    && pass "TM: without TEAM_MODEL the teammate is on the newest opus, nothing forced, opus named per call" \
+    || fail "TM: without TEAM_MODEL the teammate is on the newest opus, nothing forced, opus named per call" "rc=$rc ${sp:0:80}"
 }
 
 # ══════════════════════════════════════════════════════════════════

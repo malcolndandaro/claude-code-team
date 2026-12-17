@@ -19,7 +19,7 @@ fails=0; passes=0
 pass() { echo "PASS  $1"; passes=$((passes+1)); }
 fail() { echo "FAIL  $1${2:+ — $2}"; fails=$((fails+1)); }
 
-unset TEAM_MEMBER MACTERM_SESSION TEAM_BACKEND   # never reach a real terminal (see tests/team-build.sh)
+unset TEAM_MEMBER TEAM_MODEL MACTERM_SESSION TEAM_BACKEND   # never reach a real terminal (see tests/team-build.sh)
 mkdir -p "$W/bin"
 export CMUX_LOG="$W/cmux.log" CLAUDE_LOG="$W/claude.log"; : > "$CMUX_LOG"
 cat > "$W/bin/cmux" <<'SH'
